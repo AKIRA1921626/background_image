@@ -1,0 +1,95 @@
+-- script:luaJIT
+-- label:装飾
+
+--track@position_x:背景位置X,-5000,5000,0,1
+--track@position_y:背景位置Y,-5000,5000,0,1
+--track@position_size:背景サイズ,0,4000,40,1
+--select@shapes_0:背景図形の種類=1,背景=0,円=1,四角形=2,三角形=3,五角形=4,六角形=5,星型=6,ハート=7
+--color@col:背景色,0xffffff
+--file@path:背景画像
+--track@magnification_x:背景横幅,-10000,10000,100,1
+--track@magnification_y:背景縦幅,-10000,10000,100,1
+--track@magnification_z:背景奥行き,-10000,10000,0,1
+--check@img_delete:背景画像削除,0
+
+-- cacheに最初に保持してるイメージを保存
+obj.copybuffer("cache:img","obj")
+
+-- 最初に保持しているイメージの横と縦、スクリーンの横と縦を変数に代入
+local shapes_w,shapes_h = obj.getpixel()
+local w,h = obj.screen_w,obj.screen_h
+
+-- 仮想バッファを作成、w,hで新規作成
+obj.setoption("drawtarget","tempbuffer",w,h)
+
+-- ここで背景図形の形状を決めるshapes_1を宣言する。ローカル変数のためifの内部で宣言するとスコープの問題が発生する可能性を考慮。初期値は"四角形"とする
+local shapes_1 = "四角形"
+
+-- shpaes_0の数値に応じて、shapes_1に"図形"を代入。for文に変更できそう。
+if(shapes_0 == 0) then
+    shapes_1 = "背景"
+elseif(shapes_0 == 1) then
+    shapes_1 = "円"
+elseif(shapes_0 == 2) then
+    shapes_1 = "四角形"
+elseif(shapes_0 == 3) then
+    shapes_1 = "三角形"
+elseif(shapes_0 == 4) then
+    shapes_1 = "五角形"
+elseif(shapes_0 == 5) then
+    shapes_1 = "六角形"
+elseif(shapes_0 == 6) then
+    shapes_1 = "星型"
+elseif(shapes_0 == 7) then
+    shapes_1 = "ハート"
+end
+
+-- 背景画像削除のチェックが入っていれば、pathを初期値である空の文字列に戻す
+if( img_delete ~= 0 ) then
+    path = ""
+end
+
+-- pathの初期値は空の文字列""なので、画像が指定されている時（空の文字列ではない時）のみ画像を読み込む
+if( path ~= "" ) then 
+    obj.load("image",path)-- pathで指定した背景画像を読み込む
+else
+    obj.load("figure",shapes_1,col,shapes_w*2)-- pathの中身が空の文字列だった時、図形を読み込む。形はshapes_1で指定、色はトラックバーcolで指定
+end
+
+-- トラックバーの背景サイズを、100分の一に変更し、drawの拡大率は拡大率(1.0=等倍)のため、drawで呼び出すとき用の引数にして、別の変数に代入
+local position_size_Confirmed = position_size/100
+
+-- 仮想バッファに四角形、もしくは画像を描画。1つ目の描画。後で消すが今は必要な箇所。
+obj.draw(position_x,position_y,0,position_size_Confirmed)
+
+-- 仮想バッファの内容を一旦cacheに保存、drawでは拡大率を指定できるがxyは指定できないため、xyの指定を行うためにもう一度drawpolyで再度描画するため
+obj.copybuffer("cache:bg","tempbuffer")
+
+-- 仮想バッファの内容をクリア、クリアしなければ描画したものが2つ表示されてしまうため。
+-- drawで1つ目を描画し、その後にdrwapolyで2つ目を描画しているので、1つ目のdrawを消している。
+obj.clearbuffer("tempbuffer")
+
+-- cacheに保存した仮想バッファの内容を再度ロード
+obj.copybuffer("obj","cache:bg")
+
+-- drwapolyで使用するために、背景図形、もしくは、画像、の縦と横のピクセルをdp_x,dp_y変数に代入。
+local dp_x,dp_y = obj.getpixel()
+
+-- drwapolyで使用するために、dp_zを0で宣言と初期化
+local dp_z = 0
+
+-- drawpolyでの縦と横の追加のために、トラックバーの変数を、長い変数名だと打ちにくいため、短い変数に代入。
+local add_x,add_y,add_z = magnification_x,magnification_y,magnification_z
+
+-- drawpolyで再度描画、これでトラックバーの背景横幅、背景縦幅、背景奥行きが、背景にのみ反映されて描画される。2つ目の描画。最終的に描画されるものの背景となる。
+obj.drawpoly(-dp_x-add_x,-dp_y-add_y,dp_z+add_z,dp_x+add_x,-dp_y-add_y,dp_z+add_z,dp_x+add_x,dp_y+add_y,dp_z+add_z,-dp_x-add_x,dp_y+add_y,dp_z+add_z)
+
+-- 一番最初にcacheに保存したイメージをobjに再度読み込み
+obj.copybuffer("obj","cache:img")
+obj.draw() -- 仮想バッファに描画されている図形、もしくは、背景画像の上に、読み込んだイメージを描画
+
+-- 描画先を仮想バッファからフレームバッファに変更
+obj.setoption("drawtarget","framebuffer")
+
+-- 仮想バッファの2つ目の背景の上にイメージを描画したものを、objに読み込み
+obj.load("tempbuffer")
